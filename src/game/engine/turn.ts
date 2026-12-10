@@ -31,61 +31,115 @@ function totalSystemLevels(levels: SystemLevels): number {
   return levels.energy + levels.water + levels.policy
 }
 
+
+export type Season = 'summer' | 'winter' | 'shoulder'
+
+// Which month of the year (1..12) a turn falls in. Turn 1 = month 1, turn 13 = month 1 again.
+export function monthOf(turn: number): number {
+  return ((turn - 1) % balanceData.monthsPerYear) + 1
+}
+
+// Which year (1, 2, 3...) a turn falls in. Turns 1-12 = year 1, turns 13-24 = year 2.
+export function yearOf(turn: number): number {
+  return Math.floor((turn - 1) / balanceData.monthsPerYear) + 1
+}
+
+// Which season a month is in, using the month lists in balance.json's seasonMonths.
+export function seasonOf(month: number): Season {
+  if (balanceData.seasonMonths.summer.includes(month)) return 'summer'
+  if (balanceData.seasonMonths.winter.includes(month)) return 'winter'
+  return 'shoulder'
+}
+
 export function calculateWeeklyTax(levels: SystemLevels): number {
-  return balanceData.baseWeeklyTax + totalSystemLevels(levels) * balanceData.taxPerSystemLevel
+  return balanceData.baseTax + totalSystemLevels(levels) * balanceData.taxPerSystemLevel
 }
 
 function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)]
 }
 
-// Randomly decides whether a climate event happens this week, based on
-// balance.json's eventChancePerWeek, and if so, which one from the region's list.
-function rollEvent(possibleEventIds: string[]): EventDef | null {
-  if (Math.random() >= balanceData.eventChancePerWeek) return null
-  const eventId = pickRandom(possibleEventIds) as keyof typeof eventsData
-  return eventsData[eventId]
+// Decides whether a climate event happens this month, and which one.
+// Peak season (summer/winter): peakSeasonEventChance of that season's event.
+// Shoulder months: offSeasonEventChance of a random event from the region's list.
+function rollEvent(possibleEventIds: string[], month: number): EventDef | null {
+  const regionEvents = possibleEventIds.map((id) => eventsData[id as keyof typeof eventsData])
+  const season = seasonOf(month)
+
+  if (season === 'shoulder') {
+    if (Math.random() >= balanceData.offSeasonEventChance) return null
+    return pickRandom(regionEvents)
+  }
+
+  if (Math.random() >= balanceData.peakSeasonEventChance) return null
+  return regionEvents.find((event) => event.season === season) ?? null
 }
 
-export function resolveEventDamage(event: EventDef, levels: SystemLevels): number {
-  const primarySystemId = event.mitigatingSystemId as SystemId
-  const primaryMitigation = levels[primarySystemId] * event.mitigationPerLevel
-  const policyMitigation = levels.policy * balanceData.policyMitigationPerLevel
-  const rawDamage = event.baseDamage - primaryMitigation - policyMitigation
-  return Math.max(0, rawDamage)
+// How much resilience an event removes.
+// Each level of the defending system (and of Policy) cuts damage by a percentage,
+// capped at maxDamageReduction, so at least 15% of the damage always lands.
+// Severity grows each year: the climate gets worse over time.
+export function resolveEventDamage(event: EventDef, levels: SystemLevels, turn: number): number {
+  const defendingLevel = levels[event.mitigatingSystemId as SystemId]
+  const reduction = Math.min(
+    balanceData.maxDamageReduction,
+    defendingLevel * event.mitigationPerLevel + levels.policy * balanceData.policyMitigationPerLevel,
+  )
+  const severity = 1 + (yearOf(turn) - 1) * balanceData.escalationPerYear
+  return Math.round(event.baseDamage * severity * (1 - reduction))
 }
 
 // Runs one full week: resolve a possible climate event, collect tax income,
 // advance the week counter, and check win/lose conditions.
-export function advanceWeek(state: GameState, possibleEventIds: string[]): GameState {
+export function advanceTurn(state: GameState, possibleEventIds: string[]): GameState {
   if (state.status !== 'playing') return state
 
-  const event = rollEvent(possibleEventIds)
-  let resilience = state.resilience
-  let lastEvent: LastEvent | null = null
+ // 1. Recovery: a well-built city bounces back a little between shocks.
+  let resilience = Math.min(
+    balanceData.maxResilience,
+    state.resilience + totalSystemLevels(state.systemLevels) * balanceData.recoveryPerSystemLevel,
+  )
 
+  // 2. Event (maybe): depends on this month's season.
+  const event = rollEvent(possibleEventIds, monthOf(state.turn))
+  let lastEvent: LastEvent | null = null
   if (event) {
-    const damage = resolveEventDamage(event, state.systemLevels)
+    const damage = resolveEventDamage(event, state.systemLevels, state.turn)
     resilience = Math.max(0, resilience - damage)
     lastEvent = { name: event.name, damage }
   }
 
-  const nextWeek = state.week + 1
+  // 3. Collect income.
   const money = state.money + calculateWeeklyTax(state.systemLevels)
 
+  // 4. Advance the turn counter.
+  const nextTurn = state.turn + 1
+
+  // 5. Check win/lose.
   let status: GameState['status'] = 'playing'
   if (resilience <= balanceData.loseResilienceThreshold) {
     status = 'lost'
-  } else if (nextWeek > balanceData.totalWeeks) {
+  } else if (nextTurn > balanceData.totalTurns) {
     status = 'won'
   }
 
   return {
     ...state,
-    week: Math.min(nextWeek, balanceData.totalWeeks),
+    turn: Math.min(nextTurn, balanceData.totalTurns),
     money,
     resilience,
     status,
     lastEvent,
   }
+}
+
+// The headline shown at the end of the game.
+// Lost → collapseTitle. Otherwise the outcome with the highest minResilience reached.
+// Finished but below every outcome (e.g. resilience 0.4) → also collapseTitle.
+  export function getOutcomeTitle(state: GameState): string {
+    if (state.status === 'lost') return balanceData.collapseTitle
+    const reached = balanceData.outcomes
+      .filter((outcome) => state.resilience >= outcome.minResilience)
+      .sort((a, b) => b.minResilience - a.minResilience)
+    return reached[0]?.title ?? balanceData.collapseTitle
 }

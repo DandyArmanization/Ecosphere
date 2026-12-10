@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react'
 import ecoregionsData from '../../data/ecoregions.json'
 import systemsData from '../../data/systems.json'
-import { advanceWeek, upgradeSystem } from '../engine/turn'
+import { advanceTurn, upgradeSystem } from '../engine/turn'
 import type { GameState, SystemId } from './types'
 
-const SAVE_KEY = 'ecosphere-save-v1'
+const SAVE_KEY = 'ecosphere-save-v2'
 const REGION_ID = 'boreal'
 
 const region = ecoregionsData[REGION_ID]
 
 function createInitialState(): GameState {
   return {
-    week: 1,
+    turn: 1,
     money: region.startingMoney,
     resilience: region.startingResilience,
     systemLevels: {
@@ -45,8 +45,8 @@ export function useGameState() {
     setState((prev) => upgradeSystem(prev, systemId))
   }
 
-  function nextWeek() {
-    setState((prev) => advanceWeek(prev, region.possibleEventIds))
+  function nextMonth() {
+    setState((prev) => advanceTurn(prev, region.possibleEventIds))
   }
 
   function reset() {
@@ -54,5 +54,5 @@ export function useGameState() {
     setState(createInitialState())
   }
 
-  return { state, region, upgrade, nextWeek, reset }
+  return { state, region, upgrade, nextMonth, reset }
 }

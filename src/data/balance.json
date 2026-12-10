@@ -1,9 +1,21 @@
 {
-  "totalWeeks": 156,
-  "baseWeeklyTax": 20,
-  "taxPerSystemLevel": 5,
-  "eventChancePerWeek": 0.15,
-  "loseResilienceThreshold": 0,
+   "totalTurns": 36,
+  "monthsPerYear": 12,
   "maxResilience": 100,
-  "policyMitigationPerLevel": 1
+  "loseResilienceThreshold": 0,
+  "baseTax": 28,
+  "taxPerSystemLevel": 7,
+  "recoveryPerSystemLevel": 0.6,
+  "policyMitigationPerLevel": 0.05,
+  "maxDamageReduction": 0.85,
+  "escalationPerYear": 0.3,
+  "peakSeasonEventChance": 0.55,
+  "offSeasonEventChance": 0.12,
+  "seasonMonths": { "summer": [6, 7, 8], "winter": [12, 1, 2] },
+  "outcomes": [
+    { "minResilience": 90, "title": "Thriving City" },
+    { "minResilience": 70, "title": "Resilient City" },
+    { "minResilience": 1,  "title": "Scraped Through" }
+  ],
+  "collapseTitle": "Collapse"
 }

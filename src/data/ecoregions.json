@@ -3,8 +3,8 @@
     "id": "boreal",
     "name": "Boreal",
     "description": "A northern forested region prone to summer wildfires and severe winter cold snaps.",
-    "startingMoney": 500,
-    "startingResilience": 50,
+    "startingMoney": 400,
+    "startingResilience": 55,
     "possibleEventIds": ["wildfire", "coldSnap"]
   }
 }

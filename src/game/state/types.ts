@@ -14,7 +14,7 @@ export interface LastEvent {
 }
 
 export interface GameState {
-  week: number
+  turn: number
   money: number
   resilience: number
   systemLevels: SystemLevels

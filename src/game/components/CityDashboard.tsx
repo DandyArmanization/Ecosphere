@@ -1,23 +1,29 @@
 import systemsData from '../../data/systems.json'
 import balanceData from '../../data/balance.json'
-import { getUpgradeCost } from '../engine/turn'
+import { getOutcomeTitle, getUpgradeCost, monthOf, seasonOf, yearOf } from '../engine/turn'
 import { useGameState } from '../state/useGameState'
 import type { SystemId } from '../state/types'
 import './CityDashboard.css'
 
 const SYSTEM_IDS: SystemId[] = ['energy', 'water', 'policy']
 
+const SEASON_LABELS = { summer: 'Summer', winter: 'Winter', shoulder: 'Shoulder' }
+
 export function CityDashboard() {
-  const { state, region, upgrade, nextWeek, reset } = useGameState()
+  const { state, region, upgrade, nextMonth, reset } = useGameState()
+
+  // Resilience can be fractional (recovery adds 0.6 per level). Show it rounded DOWN,
+  // so the number on screen always agrees with the outcome thresholds.
+  const shownResilience = Math.floor(state.resilience)
 
   if (state.status !== 'playing') {
     return (
       <div className="dashboard">
-        <h1>{state.status === 'won' ? 'You Win!' : 'Game Over'}</h1>
+        <h1>{getOutcomeTitle(state)}</h1>
         <p>
           {state.status === 'won'
-            ? `${region.name} survived all ${balanceData.totalWeeks} weeks with a resilience of ${state.resilience}.`
-            : `${region.name}'s resilience hit zero in week ${state.week}.`}
+            ? `${region.name} made it through all ${balanceData.totalTurns} months with a resilience of ${shownResilience}.`
+            : `${region.name}'s resilience hit zero. The city could not recover.`}
         </p>
         <button className="primary" onClick={reset}>
           Play Again
@@ -26,16 +32,23 @@ export function CityDashboard() {
     )
   }
 
+  const month = monthOf(state.turn)
+  const season = seasonOf(month)
+
   return (
     <div className="dashboard">
       <h1>{region.name}</h1>
 
       <div className="stats">
         <div className="stat">
-          <span className="label">Week</span>
+          <span className="label">Date</span>
           <span className="value">
-            {state.week} / {balanceData.totalWeeks}
+            Month {month} · Year {yearOf(state.turn)}
           </span>
+        </div>
+        <div className="stat">
+          <span className="label">Season</span>
+          <span className="value">{SEASON_LABELS[season]}</span>
         </div>
         <div className="stat">
           <span className="label">Money</span>
@@ -44,14 +57,14 @@ export function CityDashboard() {
         <div className="stat">
           <span className="label">Resilience</span>
           <span className="value">
-            {state.resilience} / {balanceData.maxResilience}
+            {shownResilience} / {balanceData.maxResilience}
           </span>
         </div>
       </div>
 
       {state.lastEvent && (
         <p className="event-log">
-          Last week: {state.lastEvent.name} caused {state.lastEvent.damage} resilience damage.
+          Last month: {state.lastEvent.name} caused {state.lastEvent.damage} resilience damage.
         </p>
       )}
 
@@ -74,8 +87,8 @@ export function CityDashboard() {
         })}
       </div>
 
-      <button className="primary next-week" onClick={nextWeek}>
-        Next Week
+      <button className="primary next-week" onClick={nextMonth}>
+        Next Month
       </button>
     </div>
   )
